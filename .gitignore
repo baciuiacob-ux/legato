@@ -2,3 +2,8 @@ node_modules
 dist
 tests/out
 legato-*.zip
+desktop/app
+desktop/out
+desktop/node_modules
+desktop/*.dmg
+desktop/icon.icns

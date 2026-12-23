@@ -1,0 +1,10 @@
+{
+  "name": "legato-desktop",
+  "productName": "LEGATO",
+  "version": "1.0.0",
+  "description": "LEGATO — învățarea pianului (aplicație macOS)",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^33.2.0", "@electron/packager": "^18.3.6" }
+}

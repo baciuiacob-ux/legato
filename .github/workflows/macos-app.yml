@@ -1,0 +1,60 @@
+name: Aplicație macOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Construiește aplicația web
+        run: npm ci && npm run build
+      - name: Pregătește pachetul
+        run: |
+          rm -rf desktop/app && cp -R dist desktop/app && rm -f desktop/app/sw.js
+          cd desktop && npm install
+          mkdir icon.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s ../public/icons/icon-512.png --out icon.iconset/icon_${s}x${s}.png >/dev/null
+            d=$((s*2)); sips -z $d $d ../public/icons/icon-512.png --out icon.iconset/icon_${s}x${s}@2x.png >/dev/null
+          done
+          iconutil -c icns icon.iconset -o icon.icns && rm -rf icon.iconset
+          cat > extend.plist <<'P'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>NSMicrophoneUsageDescription</key><string>LEGATO ascultă pianul pentru a recunoaște notele cântate. Sunetul este analizat local și nu este trimis nicăieri.</string>
+          <key>CFBundleDevelopmentRegion</key><string>ro</string>
+          </dict></plist>
+          P
+          sed -i '' 's/^          //' extend.plist
+      - name: Împachetează (Intel + Apple Silicon)
+        working-directory: desktop
+        run: |
+          npx electron-packager . LEGATO --platform=darwin --arch=universal --icon=icon.icns \
+            --app-bundle-id=ro.legato.pian --app-category-type=public.app-category.education \
+            --extend-info=extend.plist --out=out --overwrite --ignore='^/out$' --ignore='^/extend\.plist$'
+          APP="out/LEGATO-darwin-universal/LEGATO.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Contents/Info.plist"
+          mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname LEGATO -srcfolder dmg -ov -format UDZO LEGATO-macOS.dmg
+      - name: Test de pornire
+        working-directory: desktop
+        run: |
+          APP="out/LEGATO-darwin-universal/LEGATO.app"
+          "$APP/Contents/MacOS/LEGATO" & PID=$!
+          sleep 12
+          if kill -0 $PID 2>/dev/null; then echo "Aplicația rulează după 12 s"; kill $PID; else echo "Aplicația s-a oprit singură"; exit 1; fi
+      - name: Publică în Releases
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete macos --yes --cleanup-tag 2>/dev/null || true
+          gh release create macos desktop/LEGATO-macOS.dmg --title "LEGATO pentru macOS" \
+            --notes "Aplicație independentă pentru Mac (Intel și Apple Silicon). Deschide fișierul .dmg și trage LEGATO în Aplicații. La prima pornire: clic dreapta pe LEGATO → Deschide."
