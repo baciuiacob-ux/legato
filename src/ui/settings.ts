@@ -1,0 +1,47 @@
+import type { View } from '../app.ts';
+import { engine, input, applyAudioSettings, nav } from '../app.ts';
+import { settings, setSetting, DEFAULTS, type Settings } from '../core/settings.ts';
+import { VOICINGS, QUALITY_LABEL, type Voicing, type Quality } from '../audio/engine.ts';
+import { storageKind, kvKeys, kvDel, kvGet } from '../progress/store.ts';
+import { hasRomanianVoice, speak } from '../learning/coach.ts';
+import { el, on, $, confirmDlg, gtoast, modal } from './dom.ts';
+
+export async function settingsView(): Promise<View> {
+  const root = el(`<div class="view"></div>`); const kind = await storageKind();
+  const fmtP = (v: number) => Math.round(v * 100) + '%'; const F: Partial<Record<keyof Settings, (v: number) => string>> = { lookahead: v => v + ' s', tolMs: v => v + ' ms', latencyMs: v => v + ' ms', wrongConf: fmtP, micSens: v => '×' + v.toFixed(1), sustainExtra: v => Math.round(v * 1000) + ' ms', dailyMinutes: v => v + ' min', a4: v => v + ' Hz' };
+  const sw = (k: keyof Settings, label: string, small = '') => `<div class="set-row"><div class="lbl">${label}${small ? `<small>${small}</small>` : ''}</div><button class="switch ${settings[k] ? 'on' : ''}" data-sw="${k}"></button></div>`;
+  const rg = (k: keyof Settings, label: string, min: number, max: number, step: number, small = '') => `<div class="set-row"><div class="lbl">${label}${small ? `<small>${small}</small>` : ''}</div><div class="ctl"><input type="range" data-rg="${k}" min="${min}" max="${max}" step="${step}" value="${settings[k]}"><span class="val">${(F[k] ?? fmtP)(settings[k] as number)}</span></div></div>`;
+  const render = () => { root.innerHTML = `<div class="view-head"><div><h1>Setări</h1></div></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))">
+    <div class="card"><h3>Sunetul pianului</h3>
+      <div class="set-row"><div class="lbl">Instrument<small>${VOICINGS[settings.voicing].desc}</small></div><select class="field" data-sel="voicing">${(Object.keys(VOICINGS) as Voicing[]).map(v => `<option value="${v}" ${settings.voicing === v ? 'selected' : ''}>${VOICINGS[v].label}</option>`).join('')}</select></div>
+      <div class="set-row"><div class="lbl">Calitate<small>Mai multe straturi de intensitate = mai multă memorie</small></div><select class="field" data-sel="quality">${(Object.keys(QUALITY_LABEL) as Quality[]).map(v => `<option value="${v}" ${settings.quality === v ? 'selected' : ''}>${QUALITY_LABEL[v]}</option>`).join('')}</select></div>
+      ${rg('master', 'Volum general', 0, 1.2, 0.05)}${rg('volL', 'Volum mâna stângă', 0, 1.3, 0.05)}${rg('volR', 'Volum mâna dreaptă', 0, 1.3, 0.05)}${rg('reverb', 'Reverberație', 0, 1, 0.05)}${rg('sustainExtra', 'Legato (prelungirea notelor)', 0, 0.6, 0.02, 'Leagă notele în redarea aplicației')}
+      <div class="set-row"><div class="lbl">Probă de sunet</div><button class="btn sm" data-test>Cântă un arpegiu</button></div></div>
+    <div class="card"><h3>Recunoaștere prin microfon</h3>
+      <div class="set-row"><div class="lbl">Calibrare<small>${input.profile ? `Profil din ${new Date(input.profile.date).toLocaleDateString('ro-RO')} · calitate ${input.profile.quality}/100` : 'Necalibrat'}</small></div><button class="btn sm" data-cal>${input.profile ? 'Recalibrează' : 'Calibrează'}</button></div>
+      ${rg('micSens', 'Sensibilitate', 0.5, 3, 0.1, 'Mai mare = prinde note mai încete, dar și mai mult zgomot')}${rg('tolMs', 'Toleranță ritmică', 60, 250, 10, 'Fereastra în care o notă contează „la timp”')}${rg('wrongConf', 'Prag pentru note greșite', 0.3, 0.95, 0.05, 'Încrederea minimă pentru a marca o notă drept greșită')}${rg('latencyMs', 'Compensarea latenței', 0, 200, 5, 'Setată automat la calibrare')}${rg('a4', 'Acordaj La4', 430, 450, 0.5)}
+      ${sw('headphones', 'Folosesc căști', 'Recomandat când aplicația cântă cealaltă mână')}
+      <div class="set-row"><div class="lbl">Claviatură MIDI<small>${input.midiState === 'on' ? (input.midiName || 'niciun dispozitiv conectat') : 'Opțional, pe dispozitive compatibile (nu pe Safari iOS)'}</small></div><button class="btn sm" data-midi>Conectează</button></div></div>
+    <div class="card"><h3>Afișare</h3>${sw('labels', 'Denumirile notelor (Do, Re, Mi…)')}${sw('flats', 'Bemoli în loc de diezi')}${sw('octaves', 'Numărul octavei')}${sw('fingers', 'Digitație (1–5)')}${sw('keyLabels', 'Note pe claviatură')}${sw('handsOverlay', 'Mâini-ghid', 'Reprezentare schematică, nu fotorealistă')}${sw('autoZoom', 'Zoom automat pe registrul folosit')}${sw('autoHide', 'Ascunde comenzile în timpul interpretării')}${rg('noteScale', 'Mărimea textului', 0.7, 1.6, 0.05)}${rg('lookahead', 'Anticipare vizuală', 3, 8, 0.5)}</div>
+    <div class="card"><h3>Învățare</h3>${rg('dailyMinutes', 'Obiectiv zilnic', 15, 90, 5)}${rg('target', 'Precizie pentru avansare', 0.7, 1, 0.05)}${sw('autoAdvance', 'Treci automat la fragmentul următor')}${sw('countIn', 'Numărătoare inversă')}${sw('metronome', 'Metronom')}${sw('voice', 'Instrucțiuni vocale în română', hasRomanianVoice() ? 'Voce românească disponibilă pe dispozitiv' : 'Dispozitivul nu raportează o voce românească; pe iPhone/iPad instaleaz-o din Setări › Accesibilitate › Conținut rostit')}${sw('haptics', 'Feedback haptic', 'Vibrații scurte, acolo unde dispozitivul le permite (nu pe iPhone în Safari)')}</div>
+    <div class="card"><h3>Date și aplicație</h3>
+      <div class="set-row"><div class="lbl">Stocare<small>${kind} · progresul rămâne pe acest dispozitiv</small></div><button class="btn sm" data-export>Exportă</button></div>
+      <div class="set-row"><div class="lbl">Funcționare offline<small data-sw-state>Se verifică…</small></div></div>
+      <div class="set-row"><div class="lbl">Resetează setările</div><button class="btn sm" data-reset>Resetează</button></div>
+      <div class="set-row"><div class="lbl">Șterge tot progresul</div><button class="btn sm danger" data-wipe>Șterge</button></div>
+      <p class="faint tiny" style="margin-top:10px">Sunet: Salamander Grand Piano V3 (Yamaha C5) de Alexander Holm, licență CC BY 3.0. Partituri: Mutopia Project (CC0). LEGATO 1.0.</p></div></div>`;
+    const st = $('[data-sw-state]', root); if (!('serviceWorker' in navigator)) st.textContent = 'Indisponibilă în acest context'; else navigator.serviceWorker.getRegistration().then(r => { st.textContent = r?.active ? 'Activă: aplicația și mostrele deja folosite pornesc fără internet' : 'Se activează după publicare (HTTPS) și prima încărcare completă'; }).catch(() => { st.textContent = 'Indisponibilă în acest context'; });
+  };
+  on(root, '[data-sw]', 'click', (_e, t) => { const k = t.dataset.sw as keyof Settings; setSetting(k, !settings[k] as never); t.classList.toggle('on'); if (k === 'voice' && settings.voice) speak('Instrucțiunile vocale sunt active.'); });
+  on(root, '[data-rg]', 'input', (_e, t) => { const k = t.dataset.rg as keyof Settings; const v = +(t as HTMLInputElement).value; setSetting(k, v as never); t.nextElementSibling!.textContent = (F[k] ?? fmtP)(v); applyAudioSettings(); if (k === 'micSens' || k === 'a4') input.applyProfile(); });
+  on(root, '[data-sel]', 'change', (_e, t) => { setSetting(t.dataset.sel as any, (t as HTMLSelectElement).value as never); applyAudioSettings(); render(); });
+  on(root, '[data-test]', 'click', async () => { engine.ensure(); applyAudioSettings(); await engine.loadRange(48, 84); const t = engine.now + 0.05; [48, 55, 60, 64, 67, 72, 76, 79, 84].forEach((m, i) => engine.noteOn(m, 0.35 + i * 0.07, t + i * 0.16, m < 60 ? 0 : 1, 1.8)); });
+  on(root, '[data-cal]', 'click', () => nav.go('#/calibrate'));
+  on(root, '[data-midi]', 'click', async () => { const s = await input.startMidi(); gtoast(s === 'on' ? `MIDI activ: ${input.midiName || 'conectează o claviatură'}` : s === 'unsupported' ? 'Web MIDI nu este disponibil în acest browser.' : 'Accesul MIDI a fost refuzat.'); render(); });
+  on(root, '[data-reset]', 'click', () => { (Object.keys(DEFAULTS) as (keyof Settings)[]).forEach(k => { if (k !== 'onboarded') setSetting(k, DEFAULTS[k] as never); }); applyAudioSettings(); render(); gtoast('Setările au fost resetate.'); });
+  on(root, '[data-wipe]', 'click', async () => { if (!(await confirmDlg('Ștergi tot progresul?', 'Sesiunile, stăpânirea fragmentelor și programul de studiu vor fi șterse definitiv. Melodiile importate rămân.', 'Șterge'))) return; for (const k of [...await kvKeys('prog:'), ...await kvKeys('plan:'), 'sessions']) await kvDel(k); gtoast('Progresul a fost șters.'); setTimeout(() => location.reload(), 600); });
+  on(root, '[data-export]', 'click', async () => { const data: any = { settings, sessions: await kvGet('sessions', []), progress: {} }; for (const k of await kvKeys('prog:')) data.progress[k] = await kvGet(k, null); const txt = JSON.stringify(data);
+    const m = modal(`<h2>Export progres</h2><p class="muted small">Copiază textul de mai jos și păstrează-l într-o notiță; conține sesiunile și progresul (${Math.round(txt.length / 1024)} KB).</p><textarea class="field" style="height:160px;padding:10px;font-size:11px" readonly>${txt.replace(/</g, '&lt;')}</textarea><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn gold" data-copy>Copiază</button></div>`);
+    on(m.root, '[data-copy]', 'click', async () => { try { await navigator.clipboard.writeText(txt); gtoast('Copiat.'); } catch { $<HTMLTextAreaElement>('textarea', m.root).select(); gtoast('Selectat — folosește „Copiază”.'); } }); });
+  render(); return { el: root };
+}

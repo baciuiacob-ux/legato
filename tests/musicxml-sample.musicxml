@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="3.1"><work><work-title>Gamă de test</work-title></work><identification><creator type="composer">Test</creator></identification>
+<part-list><score-part id="P1"><part-name>Pian</part-name></score-part></part-list>
+<part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves></attributes><direction><sound tempo="90"/></direction>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff><notations><technical><fingering>1</fingering></technical></notations></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+<note><pitch><step>E</step><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+<note><pitch><step>F</step><alter>1</alter><octave>5</octave></pitch><duration>1</duration><staff>1</staff></note>
+<backup><duration>4</duration></backup>
+<note><pitch><step>C</step><octave>3</octave></pitch><duration>2</duration><staff>2</staff></note>
+<note><chord/><pitch><step>G</step><octave>3</octave></pitch><duration>2</duration><staff>2</staff></note>
+<note><pitch><step>G</step><octave>2</octave></pitch><duration>2</duration><tie type="start"/><staff>2</staff></note></measure>
+<measure number="2"><note><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><staff>1</staff></note><backup><duration>4</duration></backup>
+<note><pitch><step>G</step><octave>2</octave></pitch><duration>4</duration><tie type="stop"/><staff>2</staff></note></measure></part></score-partwise>
